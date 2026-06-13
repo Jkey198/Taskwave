@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String?
+  email        String?  @unique
+  emailVerified DateTime?
+  image        String?
+  password     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  memberships   BoardMember[]
+  createdTasks  Task[]              @relation("TaskCreator")
+  taskHistory   TaskHistory[]
+  notifications Notification[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Board {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  type        String   @default("PUBLIC")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     BoardMember[]
+  statuses    TaskStatus[]
+  tasks       Task[]
+  tags        Tag[]
+}
+
+model BoardMember {
+  id      String   @id @default(cuid())
+  role    String   @default("MEMBER")
+  joinedAt DateTime @default(now())
+
+  board   Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+
+  @@unique([boardId, userId])
+}
+
+model TaskStatus {
+  id      String   @id @default(cuid())
+  name    String
+  color   String   @default("#6b7280")
+  order   Int      @default(0)
+  isDone  Boolean  @default(false)
+
+  board   Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  tasks   Task[]
+
+  @@unique([boardId, name])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  board      Board      @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId    String
+  status     TaskStatus @relation(fields: [statusId], references: [id])
+  statusId   String
+  createdBy  User       @relation("TaskCreator", fields: [createdById], references: [id])
+  createdById String
+
+  history    TaskHistory[]
+  tags       TaskTag[]
+  githubLink GitHubLink?
+}
+
+model TaskHistory {
+  id        String   @id @default(cuid())
+  field     String
+  oldValue  String?
+  newValue  String?
+  createdAt DateTime @default(now())
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId String
+  user   User @relation(fields: [userId], references: [id])
+  userId String
+}
+
+model Tag {
+  id    String @id @default(cuid())
+  name  String
+  color String @default("#3b82f6")
+
+  board   Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId String
+  tasks   TaskTag[]
+}
+
+model TaskTag {
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId String
+  tag   Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tagId String
+
+  @@id([taskId, tagId])
+}
+
+model GitHubLink {
+  id             String  @id @default(cuid())
+  url            String
+  pullRequestId  String?
+  autoClose      Boolean @default(false)
+
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId String @unique
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  message   String
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+}
