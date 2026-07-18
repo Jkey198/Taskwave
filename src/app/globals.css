@@ -2,50 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Taskwave design tokens.
+ * Warm "wave" identity: near-neutral surfaces with a signature orange accent.
+ * Every color is defined as HSL channels so Tailwind can apply opacity modifiers.
+ */
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
+    /* Light theme */
+    --background: 40 30% 98%;
+    --foreground: 240 10% 12%;
+
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 240 10% 12%;
+
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 201 96% 32%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 201 96% 32%;
-    --radius: 0.5rem;
+    --popover-foreground: 240 10% 12%;
+
+    --primary: 18 92% 50%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 8% 20%;
+
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 4% 44%;
+
+    --accent: 18 92% 95%;
+    --accent-foreground: 18 92% 40%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 152 60% 40%;
+    --success-foreground: 0 0% 100%;
+
+    --border: 240 6% 90%;
+    --input: 240 6% 88%;
+    --ring: 18 92% 50%;
+
+    --radius: 0.625rem;
+
+    /* Elevation shadows tuned for light surfaces */
+    --shadow-sm: 0 1px 2px 0 hsl(240 10% 12% / 0.05);
+    --shadow-md: 0 4px 12px -2px hsl(240 10% 12% / 0.08), 0 2px 4px -2px hsl(240 10% 12% / 0.05);
+    --shadow-lg: 0 12px 32px -8px hsl(240 10% 12% / 0.14);
   }
 
   .dark {
-    --background: 222 47% 11%;
-    --foreground: 210 40% 98%;
-    --card: 222 47% 14%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222 47% 14%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 201 96% 32%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 201 96% 32%;
+    /* Dark theme — warm near-black */
+    --background: 240 6% 7%;
+    --foreground: 60 9% 96%;
+
+    --card: 240 5% 10%;
+    --card-foreground: 60 9% 96%;
+
+    --popover: 240 5% 12%;
+    --popover-foreground: 60 9% 96%;
+
+    --primary: 18 100% 55%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 240 4% 16%;
+    --secondary-foreground: 60 9% 92%;
+
+    --muted: 240 4% 14%;
+    --muted-foreground: 240 5% 62%;
+
+    --accent: 18 60% 18%;
+    --accent-foreground: 18 100% 72%;
+
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 152 55% 48%;
+    --success-foreground: 0 0% 100%;
+
+    --border: 240 4% 18%;
+    --input: 240 4% 20%;
+    --ring: 18 100% 55%;
+
+    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.4);
+    --shadow-md: 0 4px 12px -2px hsl(0 0% 0% / 0.5), 0 2px 4px -2px hsl(0 0% 0% / 0.4);
+    --shadow-lg: 0 12px 32px -8px hsl(0 0% 0% / 0.6);
   }
 }
 
@@ -53,7 +92,50 @@
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Respect users who prefer reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Subtle brand gradient used behind hero / auth surfaces */
+  .bg-wave-glow {
+    background-image: radial-gradient(
+      45% 45% at 50% 0%,
+      hsl(var(--primary) / 0.14),
+      transparent 70%
+    );
+  }
+
+  /* Thin, unobtrusive scrollbars for the kanban board */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
   }
 }

@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireBoardAccess, requireUser, route } from "@/lib/api";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: { boardId: string } },
-) {
+type Ctx = { params: { boardId: string } };
+
+export const GET = route(async (_request, { params }: Ctx) => {
+  const user = await requireUser();
+  await requireBoardAccess(params.boardId, user.id);
+
   const history = await prisma.taskHistory.findMany({
     where: { task: { boardId: params.boardId } },
     include: {
@@ -16,4 +19,4 @@ export async function GET(
   });
 
   return NextResponse.json(history);
-}
+});

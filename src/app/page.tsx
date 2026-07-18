@@ -1,109 +1,130 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Waves, History, Shield, Tags, Bell, Github, Users } from "lucide-react";
+import {
+  Waves,
+  History,
+  Shield,
+  Tags,
+  Bell,
+  Github,
+  Users,
+  ArrowRight,
+} from "lucide-react";
 
 const features = [
   {
     icon: History,
-    title: "Full Change History",
-    description: "Every task state change is logged. Who changed what, when, and from what to what. Roll back any change.",
+    title: "Full change history",
+    description:
+      "Every task change is logged — who changed what, when, and from what to what. Nothing gets lost.",
   },
   {
     icon: Shield,
-    title: "Role-Based Access",
-    description: "Granular permissions for every board member. Public & private boards like GitHub projects.",
+    title: "Role-based access",
+    description:
+      "Granular permissions for every board member. Public and private boards, just like GitHub projects.",
   },
   {
     icon: Tags,
-    title: "Custom Statuses & Tags",
-    description: "Not just ToDo/Done. Create any status you want. Tag tasks, filter, and organize your way.",
+    title: "Custom statuses & tags",
+    description:
+      "Not just To Do / Done. Create any workflow status you want, tag tasks, and organize your way.",
   },
   {
     icon: Bell,
-    title: "Real-time Notifications",
-    description: "Get notified via email or WebSocket when tasks change. No premium paywall.",
+    title: "Real-time notifications",
+    description:
+      "Get notified the moment tasks change. Stay in sync with your team — no premium paywall.",
   },
   {
     icon: Github,
-    title: "GitHub Integration",
-    description: "Link PRs, auto-close tasks on merge. Built for engineering teams.",
+    title: "GitHub integration",
+    description: "Link pull requests and auto-close tasks on merge. Built for engineering teams.",
   },
   {
     icon: Users,
-    title: "Team-First Design",
-    description: "Built for product teams and developers who need flexibility and control.",
+    title: "Team-first design",
+    description:
+      "Made for product teams and developers who need flexibility and control over their process.",
   },
 ];
 
 export default function LandingPage() {
   return (
     <div>
-      <section className="relative overflow-hidden border-b">
-        <div className="mx-auto max-w-7xl px-4 pb-24 pt-20 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <div className="mb-6 flex items-center justify-center gap-3">
-              <Waves className="h-12 w-12 text-primary" />
-              <h1 className="text-5xl font-bold tracking-tight sm:text-6xl">
-                Taskwave
-              </h1>
-            </div>
-            <p className="mx-auto mt-6 max-w-2xl text-2xl font-semibold italic text-primary">
-              "Ride the Wave of Productivity"
-            </p>
-            <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
-              A flexible task tracker with custom statuses, full change history,
-              role-based access control, and real-time notifications.
-              Built for technical teams who need more than just ToDo / Done.
-            </p>
-            <div className="mt-10 flex items-center justify-center gap-4">
-              <Link href="/boards">
-                <Button size="lg">Get Started</Button>
-              </Link>
-              <Link href="/auth/signin">
-                <Button variant="outline" size="lg">Sign In</Button>
-              </Link>
-            </div>
+      {/* Hero */}
+      <section className="relative overflow-hidden border-b border-border bg-wave-glow">
+        <div className="mx-auto max-w-5xl px-4 pb-24 pt-24 text-center sm:px-6 lg:px-8">
+          <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-sm text-muted-foreground shadow-sm">
+            <Waves className="h-4 w-4 text-primary" />
+            Everything Trello charges for, free
+          </div>
+
+          <h1 className="mx-auto max-w-3xl text-balance text-5xl font-extrabold tracking-tight text-foreground sm:text-6xl lg:text-7xl">
+            Ride the wave of{" "}
+            <span className="text-primary">productivity</span>
+          </h1>
+
+          <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-muted-foreground">
+            A flexible task tracker with custom statuses, full change history, role-based access,
+            and real-time notifications. Built for technical teams who need more than To Do / Done.
+          </p>
+
+          <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link href="/boards">
+              <Button size="lg" className="gap-2">
+                Get started free <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Link href="/auth/signin">
+              <Button variant="outline" size="lg">
+                Sign in
+              </Button>
+            </Link>
           </div>
         </div>
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(45%_40%_at_50%_60%,hsl(var(--primary)/0.1),transparent)]" />
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold">Why Taskwave?</h2>
+      {/* Features */}
+      <section className="mx-auto max-w-6xl px-4 py-24 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">Why Taskwave?</h2>
           <p className="mt-4 text-muted-foreground">
-            Everything Trello charges for, free. And more.
+            The flexibility of a custom workflow with the polish of a modern product.
           </p>
         </div>
-        <div className="mt-16 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature) => {
-            const Icon = feature.icon;
-            return (
-              <div
-                key={feature.title}
-                className="group rounded-lg border bg-card p-6 transition-all hover:shadow-md"
-              >
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <Icon className="h-6 w-6" />
-                </div>
-                <h3 className="mb-2 text-lg font-semibold">{feature.title}</h3>
-                <p className="text-sm text-muted-foreground">{feature.description}</p>
+
+        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map(({ icon: Icon, title, description }) => (
+            <div
+              key={title}
+              className="group rounded-xl border border-border bg-card p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+            >
+              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <Icon className="h-5 w-5" />
               </div>
-            );
-          })}
+              <h3 className="mb-2 text-lg font-semibold text-foreground">{title}</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      <section className="border-t">
-        <div className="mx-auto max-w-7xl px-4 py-24 text-center sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold">Ready to ride the wave?</h2>
+      {/* CTA */}
+      <section className="border-t border-border bg-card/50">
+        <div className="mx-auto max-w-4xl px-4 py-24 text-center sm:px-6 lg:px-8">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">
+            Ready to ride the wave?
+          </h2>
           <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-            Join teams that have moved beyond rigid task management.
-            Taskwave adapts to your workflow, not the other way around.
+            Join teams that have moved beyond rigid task management. Taskwave adapts to your
+            workflow, not the other way around.
           </p>
           <div className="mt-8">
             <Link href="/boards">
-              <Button size="lg">Get Started Free</Button>
+              <Button size="lg" className="gap-2">
+                Get started free <ArrowRight className="h-4 w-4" />
+              </Button>
             </Link>
           </div>
         </div>

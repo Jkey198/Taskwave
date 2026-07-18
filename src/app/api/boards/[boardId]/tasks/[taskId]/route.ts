@@ -1,59 +1,44 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  parseBody,
+  requireBoardRole,
+  requireStatusInBoard,
+  requireTaskInBoard,
+  requireUser,
+  route,
+  taskInclude,
+} from "@/lib/api";
+import { updateTaskSchema } from "@/lib/validations";
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: { boardId: string; taskId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+type Ctx = { params: { boardId: string; taskId: string } };
 
-  const member = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: session.user.id } },
-  });
+export const PATCH = route(async (request, { params }: Ctx) => {
+  const user = await requireUser();
+  await requireBoardRole(params.boardId, user.id, "MEMBER");
 
-  if (!member || member.role === "VIEWER") {
-    return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  }
+  const oldTask = await requireTaskInBoard(params.boardId, params.taskId);
+  const data = await parseBody(request, updateTaskSchema);
 
-  const data = await request.json();
-  const oldTask = await prisma.task.findUnique({
-    where: { id: params.taskId },
-    include: { status: true, githubLink: true },
-  });
+  let statusChange: { oldValue: string; newValue: string } | null = null;
 
-  if (!oldTask) {
-    return NextResponse.json({ error: "Task not found" }, { status: 404 });
-  }
-
-  const updated: Record<string, string> = {};
-
+  // Record history + validate the new status belongs to this board.
   if (data.statusId && data.statusId !== oldTask.statusId) {
-    const oldStatus = oldTask.status;
-    const newStatus = await prisma.taskStatus.findUnique({ where: { id: data.statusId } });
-    if (newStatus) {
-      await prisma.taskHistory.create({
-        data: {
-          taskId: params.taskId,
-          field: "status",
-          oldValue: oldStatus.name,
-          newValue: newStatus.name,
-          userId: session.user.id,
-        },
-      });
-      updated.field = "status";
-      updated.oldValue = oldStatus.name;
-      updated.newValue = newStatus.name;
+    const newStatus = await requireStatusInBoard(params.boardId, data.statusId);
+    statusChange = { oldValue: oldTask.status.name, newValue: newStatus.name };
+    await prisma.taskHistory.create({
+      data: {
+        taskId: params.taskId,
+        field: "status",
+        oldValue: statusChange.oldValue,
+        newValue: statusChange.newValue,
+        userId: user.id,
+      },
+    });
 
-      // Auto-close if moved to "Done" status and has github link
-      if (newStatus.isDone && oldTask.githubLink?.autoClose) {
-        // In production, this would call GitHub API to close the PR
-        console.log(`Auto-closing PR ${oldTask.githubLink.pullRequestId} for task ${params.taskId}`);
-      }
+    if (newStatus.isDone && oldTask.githubLink?.autoClose) {
+      // In production this would call the GitHub API to close the linked PR.
+      console.log(`Auto-closing PR ${oldTask.githubLink.pullRequestId} for task ${params.taskId}`);
     }
   }
 
@@ -64,7 +49,7 @@ export async function PATCH(
         field: "title",
         oldValue: oldTask.title,
         newValue: data.title,
-        userId: session.user.id,
+        userId: user.id,
       },
     });
   }
@@ -76,7 +61,7 @@ export async function PATCH(
         field: "description",
         oldValue: oldTask.description || "",
         newValue: data.description || "",
-        userId: session.user.id,
+        userId: user.id,
       },
     });
   }
@@ -89,51 +74,34 @@ export async function PATCH(
       ...(data.statusId !== undefined && { statusId: data.statusId }),
       ...(data.order !== undefined && { order: data.order }),
     },
-    include: {
-      status: true,
-      createdBy: true,
-      tags: { include: { tag: true } },
-      githubLink: true,
-      history: { include: { user: true }, orderBy: { createdAt: "desc" }, take: 20 },
-    },
+    include: taskInclude,
   });
 
-  // Notify other members
-  if (updated.field) {
-    const otherMembers = await prisma.boardMember.findMany({
-      where: { boardId: params.boardId, userId: { not: session.user.id } },
+  if (statusChange) {
+    const others = await prisma.boardMember.findMany({
+      where: { boardId: params.boardId, userId: { not: user.id } },
+      select: { userId: true },
     });
-
-    await prisma.notification.createMany({
-      data: otherMembers.map((m) => ({
-        userId: m.userId,
-        type: "task_updated",
-        message: `${session.user.name} moved "${task.title}" from ${updated.oldValue} to ${updated.newValue}`,
-        link: `/boards/${params.boardId}?task=${task.id}`,
-      })),
-    });
+    if (others.length > 0) {
+      await prisma.notification.createMany({
+        data: others.map((m) => ({
+          userId: m.userId,
+          type: "task_updated",
+          message: `${user.name ?? "Someone"} moved "${task.title}" from ${statusChange!.oldValue} to ${statusChange!.newValue}`,
+          link: `/boards/${params.boardId}?task=${task.id}`,
+        })),
+      });
+    }
   }
 
   return NextResponse.json(task);
-}
+});
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: { boardId: string; taskId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const member = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: session.user.id } },
-  });
-
-  if (!member || (member.role !== "OWNER" && member.role !== "ADMIN" && member.role !== "MEMBER")) {
-    return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  }
+export const DELETE = route(async (_request, { params }: Ctx) => {
+  const user = await requireUser();
+  await requireBoardRole(params.boardId, user.id, "MEMBER");
+  await requireTaskInBoard(params.boardId, params.taskId);
 
   await prisma.task.delete({ where: { id: params.taskId } });
   return NextResponse.json({ ok: true });
-}
+});

@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/layout/providers";
 import { Navbar } from "@/components/layout/navbar";
 
-const inter = Inter({ subsets: ["latin"] });
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Taskwave - Ride the Wave of Productivity",
-  description: "A flexible task tracker with custom statuses, role-based access, and full change history.",
+  title: "Taskwave — Ride the Wave of Productivity",
+  description:
+    "A flexible task tracker with custom statuses, role-based access, and full change history.",
 };
 
 export default function RootLayout({
@@ -17,11 +22,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
+    <html lang="en" className={jakarta.variable} suppressHydrationWarning>
+      <body className="font-sans">
         <Providers>
-          <Navbar />
-          <main>{children}</main>
+          <div className="flex min-h-screen flex-col">
+            <Navbar />
+            <main className="flex-1">{children}</main>
+          </div>
         </Providers>
       </body>
     </html>

@@ -1,25 +1,17 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireUser, route } from "@/lib/api";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: { boardId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+type Ctx = { params: { boardId: string } };
+
+export const GET = route(async (_request, { params }: Ctx) => {
+  const user = await requireUser();
 
   const notifications = await prisma.notification.findMany({
-    where: {
-      userId: session.user.id,
-      link: { contains: params.boardId },
-    },
+    where: { userId: user.id, link: { contains: params.boardId } },
     orderBy: { createdAt: "desc" },
     take: 20,
   });
 
   return NextResponse.json(notifications);
-}
+});

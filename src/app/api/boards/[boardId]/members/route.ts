@@ -1,12 +1,27 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  HttpError,
+  getMembership,
+  hasAtLeast,
+  parseBody,
+  requireBoardAccess,
+  requireBoardRole,
+  requireUser,
+  route,
+} from "@/lib/api";
+import {
+  addMemberSchema,
+  removeMemberSchema,
+  updateMemberSchema,
+} from "@/lib/validations";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: { boardId: string } },
-) {
+type Ctx = { params: { boardId: string } };
+
+export const GET = route(async (_request, { params }: Ctx) => {
+  const user = await requireUser();
+  await requireBoardAccess(params.boardId, user.id);
+
   const members = await prisma.boardMember.findMany({
     where: { boardId: params.boardId },
     include: { user: true },
@@ -14,90 +29,54 @@ export async function GET(
   });
 
   return NextResponse.json(members);
-}
+});
 
-export async function POST(
-  request: Request,
-  { params }: { params: { boardId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const POST = route(async (request, { params }: Ctx) => {
+  const user = await requireUser();
+  await requireBoardRole(params.boardId, user.id, "ADMIN");
 
-  const member = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: session.user.id } },
+  const { email, role } = await parseBody(request, addMemberSchema);
+
+  const invitee = await prisma.user.findUnique({ where: { email } });
+  if (!invitee) throw new HttpError(404, "No user with that email");
+
+  const existing = await getMembership(params.boardId, invitee.id);
+  if (existing) throw new HttpError(409, "User is already a member");
+
+  const board = await prisma.board.findUnique({
+    where: { id: params.boardId },
+    select: { title: true },
   });
-
-  if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) {
-    return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  }
-
-  const { email, role } = await request.json();
-
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    return NextResponse.json({ error: "User not found" }, { status: 404 });
-  }
-
-  const existing = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: user.id } },
-  });
-
-  if (existing) {
-    return NextResponse.json({ error: "User is already a member" }, { status: 409 });
-  }
 
   const newMember = await prisma.boardMember.create({
-    data: {
-      boardId: params.boardId,
-      userId: user.id,
-      role: role || "MEMBER",
-    },
+    data: { boardId: params.boardId, userId: invitee.id, role },
     include: { user: true },
   });
 
   await prisma.notification.create({
     data: {
-      userId: user.id,
+      userId: invitee.id,
       type: "member_added",
-      message: `You were added to board "${params.boardId}" as ${role || "MEMBER"}`,
+      message: `You were added to "${board?.title ?? "a board"}" as ${role}`,
       link: `/boards/${params.boardId}`,
     },
   });
 
   return NextResponse.json(newMember, { status: 201 });
-}
+});
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: { boardId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const PATCH = route(async (request, { params }: Ctx) => {
+  const user = await requireUser();
+  const actor = await requireBoardRole(params.boardId, user.id, "ADMIN");
 
-  const actor = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: session.user.id } },
-  });
+  const { userId, role } = await parseBody(request, updateMemberSchema);
 
-  if (!actor || (actor.role !== "OWNER" && actor.role !== "ADMIN")) {
-    return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  }
+  const target = await getMembership(params.boardId, userId);
+  if (!target) throw new HttpError(404, "Member not found");
 
-  const { userId, role } = await request.json();
-
-  const target = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId } },
-  });
-
-  if (!target) {
-    return NextResponse.json({ error: "Member not found" }, { status: 404 });
-  }
-
+  // Only an owner may touch another owner's role.
   if (target.role === "OWNER" && actor.role !== "OWNER") {
-    return NextResponse.json({ error: "Cannot change owner's role" }, { status: 403 });
+    throw new HttpError(403, "Cannot change the owner's role");
   }
 
   const updated = await prisma.boardMember.update({
@@ -107,39 +86,23 @@ export async function PATCH(
   });
 
   return NextResponse.json(updated);
-}
+});
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: { boardId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const DELETE = route(async (request, { params }: Ctx) => {
+  const user = await requireUser();
+  const { userId } = await parseBody(request, removeMemberSchema);
 
-  const actor = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: session.user.id } },
-  });
+  const target = await getMembership(params.boardId, userId);
+  if (!target) throw new HttpError(404, "Member not found");
+  if (target.role === "OWNER") throw new HttpError(403, "Cannot remove the owner");
 
-  const { userId } = await request.json();
+  const actor = await getMembership(params.boardId, user.id);
+  const isSelf = userId === user.id;
+  const isManager = actor != null && hasAtLeast(actor.role, "ADMIN");
 
-  const target = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId } },
-  });
-
-  if (!target) {
-    return NextResponse.json({ error: "Member not found" }, { status: 404 });
-  }
-
-  if (target.role === "OWNER") {
-    return NextResponse.json({ error: "Cannot remove the owner" }, { status: 403 });
-  }
-
-  if (!actor || (actor.role !== "OWNER" && actor.role !== "ADMIN")) {
-    if (actor?.userId !== userId) {
-      return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-    }
+  // Managers can remove anyone (except the owner); members can remove themselves.
+  if (!isManager && !isSelf) {
+    throw new HttpError(403, "Insufficient permissions");
   }
 
   await prisma.boardMember.delete({
@@ -147,4 +110,4 @@ export async function DELETE(
   });
 
   return NextResponse.json({ ok: true });
-}
+});

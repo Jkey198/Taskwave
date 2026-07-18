@@ -1,26 +1,28 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  parseBody,
+  requireBoardRole,
+  requireStatusInBoard,
+  requireUser,
+  route,
+  taskInclude,
+} from "@/lib/api";
+import { createTaskSchema } from "@/lib/validations";
 
-export async function POST(
-  request: Request,
-  { params }: { params: { boardId: string } },
-) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+type Ctx = { params: { boardId: string } };
 
-  const member = await prisma.boardMember.findUnique({
-    where: { boardId_userId: { boardId: params.boardId, userId: session.user.id } },
-  });
+export const POST = route(async (request, { params }: Ctx) => {
+  const user = await requireUser();
+  await requireBoardRole(params.boardId, user.id, "MEMBER");
 
-  if (!member || member.role === "VIEWER") {
-    return NextResponse.json({ error: "Insufficient permissions" }, { status: 403 });
-  }
+  const { title, description, statusId, tagIds, githubUrl } = await parseBody(
+    request,
+    createTaskSchema,
+  );
 
-  const { title, description, statusId, tagIds, githubUrl } = await request.json();
+  // The target status must belong to this board.
+  await requireStatusInBoard(params.boardId, statusId);
 
   const task = await prisma.task.create({
     data: {
@@ -28,46 +30,45 @@ export async function POST(
       description,
       boardId: params.boardId,
       statusId,
-      createdById: session.user.id,
+      createdById: user.id,
       ...(tagIds?.length && {
-        tags: { create: tagIds.map((tagId: string) => ({ tagId })) },
+        tags: { create: tagIds.map((tagId) => ({ tagId })) },
       }),
-      ...(githubUrl && {
-        githubLink: { create: { url: githubUrl } },
-      }),
+      ...(githubUrl && { githubLink: { create: { url: githubUrl } } }),
     },
-    include: {
-      status: true,
-      createdBy: true,
-      tags: { include: { tag: true } },
-      githubLink: true,
-      history: { include: { user: true }, orderBy: { createdAt: "desc" }, take: 5 },
-    },
+    include: taskInclude,
   });
 
-  // Create initial history entry
+  // Seed the history timeline with the initial status.
   await prisma.taskHistory.create({
     data: {
       taskId: task.id,
       field: "status",
-      newValue: task.statusId,
-      userId: session.user.id,
+      newValue: task.status.name,
+      userId: user.id,
     },
   });
 
-  // Create notification for other members
-  const otherMembers = await prisma.boardMember.findMany({
-    where: { boardId: params.boardId, userId: { not: session.user.id } },
-  });
-
-  await prisma.notification.createMany({
-    data: otherMembers.map((m) => ({
-      userId: m.userId,
-      type: "task_created",
-      message: `${session.user.name} created task "${title}"`,
-      link: `/boards/${params.boardId}?task=${task.id}`,
-    })),
+  await notifyOtherMembers(params.boardId, user.id, {
+    type: "task_created",
+    message: `${user.name ?? "Someone"} created task "${title}"`,
+    link: `/boards/${params.boardId}?task=${task.id}`,
   });
 
   return NextResponse.json(task, { status: 201 });
+});
+
+async function notifyOtherMembers(
+  boardId: string,
+  actorId: string,
+  payload: { type: string; message: string; link: string },
+) {
+  const others = await prisma.boardMember.findMany({
+    where: { boardId, userId: { not: actorId } },
+    select: { userId: true },
+  });
+  if (others.length === 0) return;
+  await prisma.notification.createMany({
+    data: others.map((m) => ({ userId: m.userId, ...payload })),
+  });
 }
